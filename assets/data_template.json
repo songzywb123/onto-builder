@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "domain": "示例领域名称",
+    "namespace": "http://example.org/my-domain#",
+    "source_label": "语料来源：某标准/术语表/教科书（标注到章节）",
+    "description": "一句话说明本体覆盖的范围与用途"
+  },
+  "classes": [
+    {"id": "Thing", "parent": null, "label": "顶层类", "desc": "可选说明"},
+    {"id": "SubClass", "parent": "Thing", "label": "子类", "desc": ""},
+    {"id": "WrongClass", "parent": "Thing", "label": "互斥类", "desc": "与子类语义互斥，用于演示校验回路"}
+  ],
+  "object_properties": [
+    {"id": "relatedTo", "domain": "Thing", "range": "Thing", "label": "关联于", "transitive": false}
+  ],
+  "data_properties": [
+    {"id": "hasCode", "domain": "Thing", "datatype": "xsd:string", "label": "编号"}
+  ],
+  "disjoint": [
+    ["SubClass", "WrongClass"]
+  ],
+  "instances": [
+    {"id": "inst1", "class": "SubClass", "label": "实例一", "data": {"hasCode": "X-001"}},
+    {"id": "inst2", "class": "Thing", "label": "实例二", "data": {"hasCode": "X-002"}}
+  ],
+  "relations": [
+    ["relatedTo", "inst1", "inst2"]
+  ],
+  "competency_questions": [
+    {
+      "id": "CQ1",
+      "zh": "自然语言的领域问题？",
+      "meaning": "检验点：如类层次推理/关系/传递性",
+      "sparql": "SELECT ?x WHERE { ?x a :SubClass }",
+      "expect": ["inst1"],
+      "inference": true
+    }
+  ],
+  "demo_injection": {
+    "instance": "inst1",
+    "wrong_class": "WrongClass",
+    "wrong_label": "互斥类（错误）",
+    "correct_class": "SubClass",
+    "reason": "依据锚定语料，实例一应属子类",
+    "_comment": "可选。用于演示推理器检出错误类型→修复回路。不需要可删除整个 demo_injection 字段。"
+  },
+  "display": {
+    "timeline": [
+      {
+        "name": "阶段0 示例阶段",
+        "time": "T0 ~ T1",
+        "fields": {
+          "green": {"label": "环节一", "text": "环节描述"},
+          "blue": {"label": "环节二", "text": "环节描述"},
+          "amber": {"label": "关注点", "text": "关注焦点"},
+          "purple": {"label": "产出", "text": "预期产出"}
+        }
+      }
+    ],
+    "_comment": "display.timeline 可选，用于过程类本体渲染阶段时间线；非过程型本体可删除整个 display 字段。"
+  }
+}
