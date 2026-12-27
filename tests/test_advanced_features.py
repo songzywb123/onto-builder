@@ -175,6 +175,18 @@ class TestValidation(unittest.TestCase):
         v = validate_data(base_data())
         self.assertEqual([], v["errors"])
 
+    def test_expect_literal_skips_unknown_id_warning(self):
+        d = base_data()
+        d["competency_questions"] = [{
+            "id": "CQL", "sparql": "SELECT ?v WHERE { :a :hasValue ?v }",
+            "expect": ["literal value"], "expect_literal": True,
+        }]
+        v = validate_data(d)
+        self.assertFalse([w for w in v["warnings"] if "期望答案不在个体集合中" in w])
+        d["competency_questions"][0]["expect_literal"] = False
+        v = validate_data(d)
+        self.assertTrue([w for w in v["warnings"] if "期望答案不在个体集合中" in w])
+
 
 if __name__ == "__main__":
     unittest.main()

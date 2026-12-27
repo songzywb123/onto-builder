@@ -182,6 +182,8 @@ onto-builder 的引擎完全领域无关：它只认下面的 JSON 结构。任�
   报告中给出 `missing`/`extra` 诊断。
 - `inference`：默认 `true`（展开子类 + 属性闭包 + 传递闭包 + 规则物化）。查直接关系
   时设 `false`：此时不算传递闭包，但子属性/逆/对称/规则仍生效。
+- `expect_literal`：默认 `false`。数据属性查询（`SELECT ?v WHERE { :i :prop ?v }`）的
+  期望值是字面量而不是个体 id，设 `true` 可跳过"期望答案不在个体集合中"的校验提示。
 
 ### demo_injection — 可选，修复回路演示
 ```json
