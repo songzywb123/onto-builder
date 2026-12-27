@@ -212,11 +212,8 @@ def _run_engine(nt_path, requested):
     onto = world.get_ontology(uri).load()
     before = _direct_pairs(onto, owlready2)
 
-    if requested == "auto":
-        order = ["hermit", "pellet"]
-    elif requested == "pellet":
-        # Pellet 失败时降级到 HermiT
-        order = ["pellet", "hermit"]
+    if requested == "pellet":
+        order = ["pellet"]
     else:
         order = ["hermit"]
 
@@ -366,16 +363,30 @@ def verify(ttl_path, summary_path=None, reasoner="auto", timeout=DEFAULT_TIMEOUT
             result["error"] = "Turtle 解析/转换失败: %s: %s" % (type(exc).__name__, _short(exc))
             return _finalize(result, summary_path, t0)
 
-        try:
-            engine = _call_with_timeout(lambda: _run_engine(nt_path, reasoner), timeout)
-        except _TimeoutError as exc:
+        # auto：先 HermiT，超时/不可用/报错时自动回退 Pellet（大 ABox + 多数据属性时
+        # HermiT 可能极慢，而 Pellet 往往秒级完成；两者都是完整 DL 推理机）
+        attempts = ["hermit", "pellet"] if reasoner == "auto" else [reasoner]
+        last_error = None
+        for idx, engine_name in enumerate(attempts):
+            try:
+                engine = _call_with_timeout(lambda: _run_engine(nt_path, engine_name), timeout)
+            except _TimeoutError as exc:
+                last_error = str(exc)
+                continue
+            except Exception as exc:  # noqa: BLE001
+                last_error = "%s: %s" % (type(exc).__name__, _short(exc))
+                continue
+            if engine.get("status") == "ok" or idx == len(attempts) - 1:
+                if idx > 0:
+                    note = "%s 未完成，已回退 %s" % (attempts[0].capitalize(), engine_name)
+                    engine["note"] = (engine.get("note") + "；" + note) if engine.get("note") else note
+                result.update(engine)
+                last_error = None
+                break
+            last_error = engine.get("error") or "%s 不可用" % engine_name
+        if last_error is not None and result.get("status") != "ok":
             result["status"] = "error"
-            result["error"] = str(exc)
-        except Exception as exc:  # noqa: BLE001
-            result["status"] = "error"
-            result["error"] = "%s: %s" % (type(exc).__name__, _short(exc))
-        else:
-            result.update(engine)
+            result["error"] = last_error
 
     return _finalize(result, summary_path, t0)
 
