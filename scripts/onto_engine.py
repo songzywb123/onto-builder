@@ -901,13 +901,15 @@ def materialize(o, include_transitive=True, closure=None):
     return triples_of(cl)
 
 
-_PAT = re.compile(r"([?:\w]+)\s+([?:\w]+)\s+([?:\w]+)")
+_PAT = re.compile(r'([?:\w]+)\s+([?:\w]+)\s+("[^"]*"|[?:\w][^\s{}]*)')
 
 
 def _parse_patterns(body):
     pats = []
     for s, p, ob in _PAT.findall(body or ""):
         def norm(t):
+            if len(t) >= 2 and t[0] == '"' and t[-1] == '"':
+                return t[1:-1]
             return t[1:] if t.startswith(":") else t
         if not (s.startswith("?") or s == "a" or s.startswith(":")):
             continue

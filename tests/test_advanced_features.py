@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 from onto_engine import (build_from_data, validate_data, to_turtle,  # noqa: E402
-                         Reasoner)
+                         Reasoner, sparql_select)
 
 
 def base_data():
@@ -186,6 +186,18 @@ class TestValidation(unittest.TestCase):
         d["competency_questions"][0]["expect_literal"] = False
         v = validate_data(d)
         self.assertTrue([w for w in v["warnings"] if "期望答案不在个体集合中" in w])
+
+
+class TestLiteralQuery(unittest.TestCase):
+    def test_literal_with_dots_and_quotes(self):
+        d = base_data()
+        d["instances"].append({"id": "carol", "class": "Student", "label": "Carol",
+                               "data": {"studentId": "A.002.1"}})
+        o, _ = build_from_data(d)
+        r = sparql_select(o, "SELECT ?x WHERE { ?x :studentId A.002.1 }")
+        self.assertEqual([["carol"]], r["rows"])
+        r = sparql_select(o, 'SELECT ?x WHERE { ?x :studentId "A.002.1" }')
+        self.assertEqual([["carol"]], r["rows"])
 
 
 if __name__ == "__main__":
