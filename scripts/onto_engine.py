@@ -1303,9 +1303,11 @@ def validate_data(data):
     for cq in data.get("competency_questions", []):
         if not cq.get("sparql"):
             err("能力问题 %s 缺少 sparql" % cq.get("id"))
-        for x in (cq.get("expect") or []):
-            if x not in iids:
-                warn("CQ %s 的期望答案不在个体集合中：%s" % (cq.get("id"), x))
+        # 数据属性查询的期望值是字面量而非个体 id：可用 expect_literal 显式声明跳过
+        if not cq.get("expect_literal"):
+            for x in (cq.get("expect") or []):
+                if x not in iids:
+                    warn("CQ %s 的期望答案不在个体集合中：%s" % (cq.get("id"), x))
     return {"errors": errors, "warnings": warnings, "lint": lint}
 
 
