@@ -375,13 +375,8 @@ def add_auto_cq(data, spec, class_members, group_members, classes):
         if specv == "all":
             return [c for c in class_members if class_members[c]]
         if specv == "leaf":
-            allkids = set()
-            for c in classes:
-                if c.get("parent"):
-                    allkids.add(c["id"])
-            return [c for c in class_members if class_members[c] and c not in {
-                x["id"] for x in classes if any(k["id"] == c for k in [])} and
-                not any(cl["parent"] == c for cl in classes)]
+            return [c for c in class_members
+                    if class_members[c] and not any(cl.get("parent") == c for cl in classes)]
         return [c for c in (specv or []) if c in class_members]
 
     for cid in resolve_classes(auto.get("by_class", [])):
@@ -434,14 +429,20 @@ def add_auto_injection(data, spec, class_members, group_members):
 # simple 模式：零配置 CSV
 # ----------------------------------------------------------------------------
 def build_simple_spec(csv_path, domain, ns, term_col="term", parent_col="parent",
-                      code_col=None, def_col=None, src_col=None):
+                      code_col=None, def_col=None, src_col=None,
+                      level_col=None, synonym_col=None, confidence_col=None):
     """简易 CSV：term 为术语，parent 为其上位词。
     被其它行引用为 parent 的 term 自动成为【类】，并按键值链建立父子层次；
-    未被任何行引用的叶子 term 成为【个体】，的类为其 parent。"""
+    未被任何行引用的叶子 term 成为【个体】，其类为其 parent。
+    可选锚定列：code/definition/source/level/synonym/confidence（对应专著表 3-1 的
+    语料锚定字段：术语层级、同义词、抽取决信度）。"""
     cols = {"term": term_col, "parent": parent_col}
     if code_col: cols["code"] = code_col
     if def_col: cols["definition"] = def_col
     if src_col: cols["source"] = src_col
+    if level_col: cols["level"] = level_col
+    if synonym_col: cols["synonym"] = synonym_col
+    if confidence_col: cols["confidence"] = confidence_col
 
     rows = list(csv.DictReader(open(csv_path, encoding="utf-8-sig", newline="")))
     terms = [r.get(term_col, "").strip() for r in rows]
@@ -483,6 +484,12 @@ def build_simple_spec(csv_path, domain, ns, term_col="term", parent_col="parent"
         dps.append({"id": "hasCode", "domain": "Thing", "datatype": "xsd:string", "label": "术语编码", "from": "code_string"})
     if def_col:
         dps.append({"id": "hasDefinition", "domain": "Thing", "datatype": "xsd:string", "label": "定义", "from": "field:definition"})
+    if level_col:
+        dps.append({"id": "hasLevel", "domain": "Thing", "datatype": "xsd:string", "label": "术语层级", "from": "field:level"})
+    if synonym_col:
+        dps.append({"id": "hasSynonym", "domain": "Thing", "datatype": "xsd:string", "label": "同义词", "from": "field:synonym"})
+    if confidence_col:
+        dps.append({"id": "hasConfidence", "domain": "Thing", "datatype": "xsd:string", "label": "抽取决信度", "from": "field:confidence"})
 
     prebuilt = []
     for t, p, r in insts:
@@ -494,6 +501,12 @@ def build_simple_spec(csv_path, domain, ns, term_col="term", parent_col="parent"
                 v = r.get(code_col, "")
             elif dp["id"] == "hasDefinition" and def_col:
                 v = r.get(def_col, "")
+            elif dp["id"] == "hasLevel" and level_col:
+                v = r.get(level_col, "")
+            elif dp["id"] == "hasSynonym" and synonym_col:
+                v = r.get(synonym_col, "")
+            elif dp["id"] == "hasConfidence" and confidence_col:
+                v = r.get(confidence_col, "")
             else:
                 v = ""
             d[dp["id"]] = v
@@ -534,6 +547,11 @@ def verify(data):
     return passed == len(res) and v["consistent"]
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except Exception:
+            pass
     if not argv or argv[0] not in ("spec", "simple"):
         log(__doc__)
         sys.exit(1)
@@ -559,7 +577,9 @@ def main(argv):
         if len(args) < 2:
             log("用法: python ingest.py simple IN.csv OUT.json --domain NAME --ns IRI "
                 "[--term-col term] [--parent-col parent] [--code-col code] "
-                "[--def-col definition] [--source-col source] [--verify]")
+                "[--def-col definition] [--source-col source] "
+                "[--level-col level] [--synonym-col synonym] [--confidence-col confidence] "
+                "[--verify]")
             sys.exit(1)
         csv_path, out_path = args[0], args[1]
         dom, ns = "CSV 术语表本体", "http://example.org/csv-terms#"
@@ -574,6 +594,9 @@ def main(argv):
             code_col=opt("--code-col", None),
             def_col=opt("--def-col", None),
             src_col=opt("--source-col", None),
+            level_col=opt("--level-col", None),
+            synonym_col=opt("--synonym-col", None),
+            confidence_col=opt("--confidence-col", None),
         )
         records = load_records(spec, os.path.dirname(os.path.abspath(csv_path)))
         log("[INGEST] simple CSV -> %d 条记录" % len(records))

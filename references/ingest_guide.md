@@ -18,12 +18,17 @@ python scripts/ingest.py simple IN.csv OUT.json \
   --domain "领域名" --ns "http://example.org/x#" \
   --term-col term --parent-col parent \
   --code-col code --def-col definition --source-col source \
+  --level-col level --synonym-col synonym --confidence-col confidence \
   --verify
 ```
 
 - 必填：`IN.csv`、`OUT.json`。
-- 可选列：`code`（术语编码）、`definition`（定义）、`source`（出处）；不给则跳过。
-- `--verify`：生成后立即跑一遍推理与 CQ 验收，CQ 全过且一致才返回 0。
+- 可选列：`code`（术语编码）、`definition`（定义）、`source`（出处）、
+  `level`（术语抽象层级）、`synonym`（同义词）、`confidence`（抽取决信度）；不给则跳过。
+  后三项对应通用语料锚定术语字段（术语抽象层级、同义形、抽取决信度），便于事后审计
+  “每条术语的层级/同义形/把握度”。
+- `--verify`：生成后立即跑一遍校验、推理与 CQ 验收，结构错误/硬冲突/lint 为 0
+  且 CQ 全过才返回 0。
 
 语义要点：`parent` 列决定层次。若术语 X 的 parent 是 Y，而 Y 的 parent 是 Z，
 则得到类层次 `Thing > Z > Y`，X 作为 Y 的个体；未被任何行引用的叶子术语成为个体。
@@ -64,6 +69,8 @@ python scripts/ingest.py spec SPEC.json OUT.json \
 
 ### schema — 本体结构
 - `static_classes`：顶层固定类 `[{id,parent,label,desc}]`。
+- `data_properties[].from`：支持表达式（`field:xxx` / `lookup:xxx` / `literal:xxx` /
+  `value` / `code_string` / `source`）；`group.data_properties` 额外支持 `group_key`。
 - `dynamic_class`：从字段/查表值动态生成类。关键字段：
   - `from`：取值表达式（如 `lookup:category_name`）
   - `parent`：生成类的父类
@@ -120,8 +127,15 @@ python scripts/ingest.py spec SPEC.json OUT.json \
 
 ## 已知边界
 
-- SPARQL 引擎只支持 `:id` 常量（不支持字符串字面量），故按属性值检索的
-  CQ 需转成按类/按组检索；这是引擎的刻意简化。
+- SPARQL 子集：只支持 `SELECT ... WHERE { s p o . ... }` 的合取模式，
+  支持 `:id` 常量与裸字面量（数据属性值，如 `?x :eventCode R001`，不需引号），
+  不支持 FILTER / OPTIONAL / UNION / 聚合 / 否定。这是引擎的刻意简化。
+- 摄取器只生成“提案层”：类层次、对象/数据属性声明、个体、关系、不交、
+  CQ 与注入演示。**不自动生成** DL 限制公理（`some`/`all`/`notSome`/`min`/`max`/
+  `hasValue`/`cover`）、属性公理（传递/互逆/链/对称/不对称/反自反/函数/域值域/
+  属性不交）、DL-safe 规则层 `rules`、唯一性约束 `uniqueness_constraints` 与
+  互斥属性组 `exclusive_property_groups`。这些需在生成的 `data.json` 上按
+  `references/data_contract.md` 手写可选字段（或缺省即得更弱但合法的本体）。
 - `cap_per_group_class` 是抽样上限：大术语表全量展开可能生成上万个体，
   建议先小 cap 验证结构，再按需放大。
 - 关键词规则是启发式：语义边界模糊时应由领域专家复核 `keyword_rules`

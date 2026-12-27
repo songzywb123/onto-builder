@@ -1,0 +1,154 @@
+{
+  "meta": {
+    "domain": "图书馆借阅本体（非事件领域示例）",
+    "namespace": "http://example.org/library#",
+    "source_label": "通用图书馆借阅业务规范（示例语料）",
+    "description": "演示同一套流水线在非事件领域（图书馆借阅）的适用性：类层次、逆属性、传递属性、函数属性、多类型与 CQ 验收。"
+  },
+  "reasoning": {
+    "unique_names": true,
+    "domain_range": true,
+    "all_value": true
+  },
+  "classes": [
+    {"id": "Thing", "parent": null, "label": "顶层概念", "desc": "本体根类"},
+
+    {"id": "LibraryItem", "parent": "Thing", "label": "馆藏", "desc": "图书馆收藏的可借阅资源"},
+    {"id": "Book", "parent": "LibraryItem", "label": "图书", "desc": "纸质或电子图书"},
+    {"id": "DVD", "parent": "LibraryItem", "label": "影音光盘", "desc": "影音光盘资料"},
+    {"id": "Journal", "parent": "LibraryItem", "label": "期刊", "desc": "连续出版物"},
+
+    {"id": "Person", "parent": "Thing", "label": "人员", "desc": "与图书馆相关的人员"},
+    {"id": "Member", "parent": "Person", "label": "读者", "desc": "注册借阅的读者"},
+    {"id": "Librarian", "parent": "Person", "label": "馆员", "desc": "图书馆工作人员"},
+
+    {"id": "Loan", "parent": "Thing", "label": "借阅记录", "desc": "一次借阅记录",
+     "restrictions": [
+       {"type": "some", "prop": "loanItem", "fill": "LibraryItem"},
+       {"type": "only", "prop": "loanItem", "fill": "LibraryItem"}
+     ]},
+    {"id": "Publisher", "parent": "Thing", "label": "出版社", "desc": "图书出版机构"},
+    {"id": "Category", "parent": "Thing", "label": "分类", "desc": "馆藏分类"}
+  ],
+  "object_properties": [
+    {"id": "belongsToCategory", "domain": "LibraryItem", "range": "Category", "label": "属于分类",
+     "inverse": "containsItem"},
+    {"id": "containsItem", "domain": "Category", "range": "LibraryItem", "label": "收录馆藏",
+     "inverse": "belongsToCategory"},
+    {"id": "publishedBy", "domain": "Book", "range": "Publisher", "label": "出版机构"},
+    {"id": "borrows", "domain": "Member", "range": "LibraryItem", "label": "借阅",
+     "inverse": "borrowedBy"},
+    {"id": "borrowedBy", "domain": "LibraryItem", "range": "Member", "label": "被借阅",
+     "inverse": "borrows"},
+    {"id": "hasLoan", "domain": "Member", "range": "Loan", "label": "产生借阅记录",
+     "inverse": "isLoanOf"},
+    {"id": "isLoanOf", "domain": "Loan", "range": "Member", "label": "借阅记录所属读者",
+     "inverse": "hasLoan"},
+    {"id": "loanItem", "domain": "Loan", "range": "LibraryItem", "label": "借阅馆藏",
+     "functional": true},
+    {"id": "broaderCategory", "domain": "Category", "range": "Category", "label": "上位分类",
+     "transitive": true}
+  ],
+  "data_properties": [
+    {"id": "title", "domain": "LibraryItem", "datatype": "xsd:string", "label": "题名"},
+    {"id": "isbn", "domain": "Book", "datatype": "xsd:string", "label": "国际标准书号", "functional": true},
+    {"id": "memberNo", "domain": "Member", "datatype": "xsd:string", "label": "读者证号", "functional": true},
+    {"id": "categoryCode", "domain": "Category", "datatype": "xsd:string", "label": "分类号"}
+  ],
+  "disjoint": [
+    ["Book", "DVD"],
+    ["Book", "Journal"],
+    ["DVD", "Journal"],
+    ["Member", "Librarian"]
+  ],
+  "instances": [
+    {"id": "book1", "class": "Book", "label": "图书《领域驱动设计》",
+     "data": {"title": "领域驱动设计", "isbn": "ISBN001"}},
+    {"id": "book2", "class": "Book", "label": "图书《本体工程导论》",
+     "data": {"title": "本体工程导论", "isbn": "ISBN002"}},
+    {"id": "book3", "class": "Book", "label": "图书《数据库系统概念》",
+     "data": {"title": "数据库系统概念", "isbn": "ISBN003"}},
+    {"id": "dvd1", "class": "DVD", "label": "影音光盘《编程纪录片》",
+     "data": {"title": "编程纪录片"}},
+    {"id": "journal1", "class": "Journal", "label": "期刊《软件学报》",
+     "data": {"title": "软件学报"}},
+
+    {"id": "member1", "class": "Member", "label": "读者甲", "data": {"memberNo": "M001"}},
+    {"id": "member2", "class": "Member", "label": "读者乙", "data": {"memberNo": "M002"}},
+    {"id": "member3", "class": "Member", "label": "读者丙", "data": {"memberNo": "M003"}},
+    {"id": "librarian1", "class": "Librarian", "label": "馆员小王"},
+
+    {"id": "loan1", "class": "Loan", "label": "借阅记录1"},
+    {"id": "loan2", "class": "Loan", "label": "借阅记录2"},
+    {"id": "loan3", "class": "Loan", "label": "借阅记录3"},
+    {"id": "loan4", "class": "Loan", "label": "借阅记录4"},
+
+    {"id": "pub1", "class": "Publisher", "label": "机械工业出版社"},
+    {"id": "pub2", "class": "Publisher", "label": "人民邮电出版社"},
+
+    {"id": "cat1", "class": "Category", "label": "计算机", "data": {"categoryCode": "TP"}},
+    {"id": "cat2", "class": "Category", "label": "软件工程", "data": {"categoryCode": "TP31"}},
+    {"id": "cat3", "class": "Category", "label": "人工智能", "data": {"categoryCode": "TP18"}}
+  ],
+  "relations": [
+    ["belongsToCategory", "book1", "cat2"],
+    ["belongsToCategory", "book2", "cat2"],
+    ["belongsToCategory", "book3", "cat1"],
+    ["belongsToCategory", "dvd1", "cat1"],
+    ["belongsToCategory", "journal1", "cat1"],
+
+    ["broaderCategory", "cat3", "cat2"],
+    ["broaderCategory", "cat2", "cat1"],
+
+    ["publishedBy", "book1", "pub1"],
+    ["publishedBy", "book2", "pub2"],
+    ["publishedBy", "book3", "pub2"],
+
+    ["borrows", "member1", "book1"],
+    ["borrows", "member2", "dvd1"],
+    ["borrows", "member3", "book3"],
+
+    ["hasLoan", "member1", "loan1"],
+    ["hasLoan", "member2", "loan2"],
+    ["hasLoan", "member3", "loan3"],
+    ["hasLoan", "member1", "loan4"],
+
+    ["loanItem", "loan1", "book1"],
+    ["loanItem", "loan2", "dvd1"],
+    ["loanItem", "loan3", "book3"],
+    ["loanItem", "loan4", "journal1"]
+  ],
+  "competency_questions": [
+    {"id": "CQ1", "zh": "哪些个体是图书？",
+     "meaning": "检验点：Book ⊑ LibraryItem 类层次推理",
+     "sparql": "SELECT ?x WHERE { ?x a :Book }",
+     "expect": ["book1", "book2", "book3"], "inference": true},
+    {"id": "CQ2", "zh": "读者甲借阅了哪些馆藏？",
+     "meaning": "检验点：对象属性关系查询",
+     "sparql": "SELECT ?x WHERE { :member1 :borrows ?x }",
+     "expect": ["book1"], "inference": true},
+    {"id": "CQ3", "zh": "哪些分类的上位分类是“计算机”？",
+     "meaning": "检验点：broaderCategory 传递性（cat3 → cat2 → cat1）",
+     "sparql": "SELECT ?x WHERE { ?x :broaderCategory :cat1 }",
+     "expect": ["cat2", "cat3"], "inference": true},
+    {"id": "CQ4", "zh": "借阅记录1 借阅的是哪件馆藏？",
+     "meaning": "检验点：函数属性 loanItem 关系查询",
+     "sparql": "SELECT ?x WHERE { :loan1 :loanItem ?x }",
+     "expect": ["book1"], "inference": true},
+    {"id": "CQ5", "zh": "哪些馆藏属于分类“软件工程”？",
+     "meaning": "检验点：belongsToCategory 与其逆属性 containsItem",
+     "sparql": "SELECT ?x WHERE { ?x :belongsToCategory :cat2 }",
+     "expect": ["book1", "book2"], "inference": true},
+    {"id": "CQ6", "zh": "读者证号为 M002 的读者是谁？",
+     "meaning": "检验点：数据属性字面量查询",
+     "sparql": "SELECT ?x WHERE { ?x :memberNo M002 }",
+     "expect": ["member2"], "inference": true}
+  ],
+  "demo_injection": {
+    "instance": "dvd1",
+    "wrong_class": "Book",
+    "wrong_label": "图书（错误）",
+    "correct_class": "DVD",
+    "reason": "依据借阅业务规范，dvd1 是影音光盘资料，应为 DVD 而非 Book"
+  }
+}

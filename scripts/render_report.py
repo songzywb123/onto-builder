@@ -20,11 +20,41 @@ def load(data_path, out_dir):
     ttl = open(os.path.join(out_dir, "ontology.ttl"), encoding="utf-8").read()
     return data, summary, ttl
 
+def _diag(r):
+    if r.get("passed"):
+        return ""
+    parts = []
+    if r.get("missing"):
+        parts.append("缺 " + ", ".join(r["missing"]))
+    if r.get("extra"):
+        parts.append("多 " + ", ".join(r["extra"]))
+    return "；".join(parts) or "结果不符"
+
 def build_index(data):
     classes = {c["id"]: c for c in data.get("classes", [])}
-    parent = {c["id"]: c.get("parent") for c in data.get("classes", [])}
+    parent = {c["id"]: (class_parents(c)[0] if class_parents(c) else None)
+              for c in data.get("classes", [])}
     inst = {i["id"]: i for i in data.get("instances", [])}
     return classes, parent, inst
+
+def class_parents(c):
+    """类声明的父类列表（兼容 parent 字符串 与 parents 数组）。"""
+    ps = []
+    if isinstance(c.get("parent"), str) and c.get("parent"):
+        ps.append(c["parent"])
+    for p in (c.get("parents") or []):
+        if p and p not in ps:
+            ps.append(p)
+    return ps
+
+def inst_classes(i):
+    """个体声明的类列表（兼容 class 为字符串/数组与 classes 字段）。"""
+    c = i.get("class")
+    cs = list(c) if isinstance(c, (list, tuple)) else ([c] if c else [])
+    for x in (i.get("classes") or []):
+        if x and x not in cs:
+            cs.append(x)
+    return [x for x in cs if x]
 
 def ancestors(c, parent):
     out, x = [], parent.get(c)
@@ -80,7 +110,8 @@ def render(data_path, out_dir, report_name="report.html"):
         items = fam_groups[fam]
         rows = "".join(
             f'<li><code>:{E(c["id"])}</code> <span>{E(c.get("label",""))}</span>'
-            + (f' <span class="subof">⊑ :{E(c["parent"])}</span>' if c.get("parent") else "") + '</li>'
+            + (f' <span class="subof">⊑ {" , ".join(":"+E(x) for x in class_parents(c))}</span>'
+               if class_parents(c) else "") + '</li>'
             for c in items)
         class_groups.append(f'<div class="cgroup"><h4>{E(label.get(fam,fam))} '
                             f'<span class="cnt">{len(items)}</span></h4><ul>{rows}</ul></div>')
@@ -88,7 +119,7 @@ def render(data_path, out_dir, report_name="report.html"):
     # 个体浏览器
     inst_rows = "".join(
         f'<tr><td><code>:{E(i["id"])}</code></td><td>{E(i.get("label",""))}</td>'
-        f'<td><span class="mini-tag">{E(label.get(i["class"], i["class"]))}</span></td>'
+        f'<td><span class="mini-tag">{E(" , ".join(str(label.get(x, x)) for x in inst_classes(i)))}</span></td>'
         f'<td>{E(" · ".join(f"{k}={v}" for k,v in i.get("data",{}).items()))}</td></tr>'
         for i in data.get("instances", []))
 
@@ -119,15 +150,76 @@ def render(data_path, out_dir, report_name="report.html"):
         f'<td>{E(r["zh"])}</td><td>{E(r["meaning"])}</td>'
         f'<td><code>{E(r["sparql"])}</code></td><td>{E(" / ".join(r["got"]))}</td>'
         f'<td><span class="badge {"b-pass" if r["passed"] else "b-fail"}">'
-        f'{"PASS" if r["passed"] else "FAIL"}</span></td></tr>'
+        f'{"PASS" if r["passed"] else "FAIL"}</span></td>'
+        f'<td>{E(_diag(r))}</td></tr>'
         for r in cq)
 
     # 不交公理
     disj_html = " · ".join(f'<code>:{E(a)}</code> ⟂ <code>:{E(b)}</code>' for a,b in data.get("disjoint",[]))
 
+    # 校验明细：硬冲突 / 开世界提示 / 边界 lint / 规则物化
+    violation_list = verify.get("violations", [])
+    warning_list = verify.get("warnings", [])
+    validation = summary.get("validation") or {}
+    lint_list = validation.get("lint", [])
+    error_list = validation.get("errors", [])
+
+    def _item_table(items, as_list=False):
+        if not items:
+            return '<p>（无）</p>'
+        if as_list:
+            rows = "".join(
+                f'<li><span class="mini-tag">{E(it.get("kind",""))}</span> '
+                f'{E(it.get("detail", str(it)))}</li>' for it in items)
+            return f'<ul class="plain">{rows}</ul>'
+        rows = "".join(
+            f'<tr><td><span class="mini-tag">{E(it.get("kind",""))}</span></td>'
+            f'<td><code>{E(json.dumps({k: v for k, v in it.items() if k != "kind"}, ensure_ascii=False))}</code></td></tr>'
+            for it in items)
+        return ('<div class="scroll"><table><thead><tr><th>类型</th><th>明细</th></tr></thead>'
+                f'<tbody>{rows}</tbody></table></div>')
+
+    rule_sum = summary.get("rules") or []
+    rule_html = ""
+    if rule_sum:
+        rr = "".join(
+            f'<tr><td><b>{E(r.get("id",""))}</b></td><td><code>{E(r.get("text",""))}</code></td>'
+            f'<td>{r.get("derived",0)}</td>'
+            f'<td>{"启用" if r.get("enabled") else "禁用"}'
+            f'{"" if r.get("dl_safe",True) else " · 非 DL-safe"}</td>'
+            f'<td>{E(r.get("note",""))}</td></tr>' for r in rule_sum)
+        rule_html = ('<h4 style="font-size:14px;margin:18px 0 8px">规则层（外部 DL-safe 物化）</h4>'
+                     '<table><thead><tr><th>编号</th><th>规则</th><th>派生事实数</th>'
+                     '<th>状态</th><th>备注</th></tr></thead>'
+                     f'<tbody>{rr}</tbody></table>')
+
+    # 可选阶段时间线（先取，供章节编号计算）
+    tl = data.get("display", {}).get("timeline")
+
+    # 章节编号动态计算
+    _n = 6
+    check_no = _n; _n += 1
+    timeline_no = _n if tl else None
+    if tl: _n += 1
+    cq_no = _n; _n += 1
+    ttl_no = _n
+
+    check_html = (
+        f'<section id="check"><h2>{check_no}、校验明细</h2>'
+        '<p class="lead">硬冲突（逻辑矛盾，必须修复）、开世界提示（ABox 未见证，非矛盾）、'
+        '可判定性 lint、数据包结构错误与规则物化。</p>'
+        f'<h4 style="font-size:14px;margin:18px 0 8px">硬冲突（{len(violation_list)}）</h4>'
+        f'{_item_table(violation_list)}'
+        f'<h4 style="font-size:14px;margin:18px 0 8px">开世界提示（{len(warning_list)}）</h4>'
+        f'{_item_table(warning_list)}'
+        f'<h4 style="font-size:14px;margin:18px 0 8px">可判定性 lint（{len(lint_list)}）</h4>'
+        f'{_item_table(lint_list, as_list=True)}'
+        f'<h4 style="font-size:14px;margin:18px 0 8px">数据包结构错误（{len(error_list)}）</h4>'
+        f'{_item_table([{"kind": "error", "detail": e} for e in error_list], as_list=True)}'
+        f'{rule_html}</section>')
+
     # 可选阶段时间线
     timeline_html = ""
-    tl = data.get("display", {}).get("timeline")
     if tl:
         cards = []
         for t in tl:
@@ -207,13 +299,15 @@ footer{{text-align:center;color:var(--sub);font-size:12px;padding:24px}}
 .filters input{{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;flex:1;min-width:200px}}
 .mini-tag{{font-size:11px;padding:1px 6px;border-radius:4px;background:#eef2ff;color:var(--pri)}}
 .scroll{{max-height:520px;overflow:auto}}
+ul.plain{{margin:0;padding-left:18px;font-size:12px;line-height:1.8}}
+ul.plain li{{margin:2px 0}}
 </style></head><body>
 <header><h1>本体报告 · {E(meta.get('domain','Untitled'))}</h1>
 <p>{E(meta.get('description','由 onto-builder 生成的领域本体'))}</p>
 <div class="badges"><span>生成 {E(summary['generated_at'])}</span><span>OWL 2 DL · Turtle</span>
 <span>一致性 {str(verify['consistent'])}</span><span>来源 {E(meta.get('source_label','未标注'))}</span></div></header>
 <nav><a href="#overview">概览</a><a href="#schema">架构</a><a href="#classes">类层次</a>
-<a href="#inst">个体</a><a href="#rel">关系</a>{'<a href="#timeline">时间线</a>' if tl else ''}
+<a href="#inst">个体</a><a href="#rel">关系</a><a href="#check">校验</a>{'<a href="#timeline">时间线</a>' if tl else ''}
 <a href="#cq">能力验收</a><a href="#ttl">本体文件</a></nav>
 <div class="wrap">
 <section id="overview"><h2>一、概览</h2>
@@ -231,11 +325,15 @@ footer{{text-align:center;color:var(--sub);font-size:12px;padding:24px}}
 <tr><td>一致性</td><td><span class="badge b-pass">{str(verify['consistent']).upper()}</span></td></tr>
 <tr><td>不交性冲突</td><td>{len(verify['disjoint_violations'])}</td></tr>
 <tr><td>不可满足类</td><td>{len(verify['unsatisfiable_classes'])}</td></tr>
+<tr><td>硬冲突总数</td><td>{len(verify.get('violations', []))}</td></tr>
+<tr><td>开世界待补全提示</td><td>{verify.get('warning_count', 0)}</td></tr>
 <tr><td>域/值域隐含类型推断</td><td>{len(verify['domain_range_inferences'])} 条</td></tr>
-<tr><td>传递闭包边</td><td>{verify['transitive_closure_edges']}</td></tr></table>
+<tr><td>传递闭包边</td><td>{verify['transitive_closure_edges']}</td></tr>
+<tr><td>规则派生事实</td><td>{verify.get('rule_derivations', 0)}</td></tr>
+<tr><td>可判定性 lint</td><td>{len(lint_list)}</td></tr></table>
 {inj_html}</div>
 <div><h4 style="font-size:14px">个体按类族分布</h4><table><tr><th>顶层类族</th><th>个体数</th></tr>
-{''.join(f'<tr><td>{E(label.get(k,k))}</td><td>{sum(1 for i in data.get("instances",[]) if top_family(i["class"],parent)==k)}</td></tr>' for k in sorted(fam_groups))}
+{''.join(f'<tr><td>{E(label.get(k,k))}</td><td>{sum(1 for i in data.get("instances",[]) if any(top_family(x,parent)==k for x in inst_classes(i)))}</td></tr>' for k in sorted(fam_groups))}
 </table></div></div></section>
 
 <section id="schema"><h2>二、架构</h2>
@@ -261,14 +359,16 @@ footer{{text-align:center;color:var(--sub);font-size:12px;padding:24px}}
 <p class="lead">共 {stats['role_assertions']} 条三元组断言。</p>
 <div class="scroll"><table><thead><tr><th>谓词</th><th>主语</th><th>宾语</th></tr></thead><tbody>{rel_rows}</tbody></table></div></section>
 
+{check_html}
+
 {timeline_html}
 
-<section id="cq"><h2>{'六' if not tl else '七'}、能力问题验收</h2>
+<section id="cq"><h2>{cq_no}、能力问题验收</h2>
 <p class="lead">用 SPARQL 查询本体回答领域关键问题（{stats['cq_passed']}/{stats['cq_total']} 通过）。</p>
-<table><thead><tr><th>编号</th><th>问题</th><th>检验点</th><th>SPARQL</th><th>结果</th><th>判定</th></tr></thead>
+<table><thead><tr><th>编号</th><th>问题</th><th>检验点</th><th>SPARQL</th><th>结果</th><th>判定</th><th>诊断</th></tr></thead>
 <tbody>{cq_rows}</tbody></table></section>
 
-<section id="ttl"><h2>{'七' if not tl else '八'}、本体文件（Turtle / OWL 2 DL）</h2>
+<section id="ttl"><h2>{ttl_no}、本体文件（Turtle / OWL 2 DL）</h2>
 <p class="lead">完整 Turtle 本体，{len(ttl.splitlines())} 行，可导入 Protégé 或接 owlready2 / HermiT 做完整推理。</p>
 <pre>{E(ttl)}</pre></section>
 <footer>onto-builder · 领域无关本体工程流水线<br>语料锚定 → TBox → 推理校验 → ABox → DL 推理 → SPARQL 验收 → OWL 导出</footer>

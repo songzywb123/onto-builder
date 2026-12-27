@@ -1,0 +1,323 @@
+{
+  "meta": {
+    "domain": "电商订单履约本体（过程/事件 + Allen 区间关系 + DL-safe 规则）",
+    "namespace": "http://example.org/order-fulfillment#",
+    "source_label": "通用电商订单履约业务规范（示例语料）；《描述逻辑手册（第二版）》第1–2章",
+    "description": "演示 onto-builder 对描述逻辑构造子（∃/∀/¬∃、数量约束、hasValue、多父类、并覆盖）、属性公理（子属性/逆/对称/传递/链/函数/逆函数）、Allen 13 互斥关系、外部 DL-safe 规则物化、状态记录唯一性与一致性检查的支持。"
+  },
+  "reasoning": {
+    "unique_names": true,
+    "domain_range": true,
+    "all_value": true
+  },
+  "classes": [
+    {"id": "Thing", "parent": null, "label": "顶层概念", "desc": "本体根类"},
+
+    {"id": "Temporal", "parent": "Thing", "label": "时间实体", "desc": "时间轴上的实体"},
+    {"id": "TimePoint", "parent": "Temporal", "label": "时刻", "desc": "零时长的时间点"},
+    {"id": "Interval", "parent": "Temporal", "label": "时段", "desc": "具有起止端点的区间"},
+
+    {"id": "Entity", "parent": "Thing", "label": "业务实体", "desc": "持续存在的业务对象"},
+    {"id": "Trackable", "parent": "Thing", "label": "可追踪对象", "desc": "可被编号追踪的实体"},
+    {"id": "Order", "parent": "Entity", "label": "订单", "desc": "客户提交的订单",
+     "restrictions": [
+       {"type": "some", "prop": "hasLine", "fill": "OrderLine"},
+       {"type": "only", "prop": "hasStatus", "fill": "OrderStatus"}
+     ]},
+    {"id": "PendingOrder", "parent": "Order", "label": "待处理订单", "desc": "尚未产生支付的订单",
+     "restrictions": [{"type": "notSome", "prop": "hasPayment", "fill": "Payment"}]},
+    {"id": "FulfilledOrder", "parent": "Order", "label": "已完成订单", "desc": "已支付并发货的订单",
+     "restrictions": [
+       {"type": "some", "prop": "hasStatus", "fill": "FulfilledStatus"},
+       {"type": "only", "prop": "hasStatus", "fill": "FulfilledStatus"}
+     ]},
+    {"id": "OrderLine", "parent": "Entity", "label": "订单行", "desc": "订单中的一条商品明细",
+     "restrictions": [
+       {"type": "some", "prop": "hasProduct", "fill": "Product"},
+       {"type": "only", "prop": "hasProduct", "fill": "Product"}
+     ]},
+    {"id": "Product", "parent": "Entity", "label": "商品", "desc": "可售商品"},
+    {"id": "Shipment", "parents": ["Entity", "Trackable"], "label": "运单", "desc": "承载订单商品的发运单",
+     "restrictions": [
+       {"type": "some", "prop": "hasCarrier", "fill": "Carrier"},
+       {"type": "max", "prop": "hasCarrier", "fill": "Carrier", "n": 1},
+       {"type": "some", "prop": "shipmentOf", "fill": "Order"},
+       {"type": "only", "prop": "shipmentOf", "fill": "Order"}
+     ]},
+    {"id": "ExpressShipment", "parent": "Shipment", "label": "加急运单", "desc": "由指定承运方承运的加急运单",
+     "restrictions": [{"type": "hasValue", "prop": "hasCarrier", "ind": "carrierSF"}]},
+    {"id": "Payment", "parent": "Entity", "label": "支付", "desc": "针对订单的一笔支付"},
+
+    {"id": "Party", "parent": "Thing", "label": "参与方", "desc": "参与订单履约的主体"},
+    {"id": "Customer", "parent": "Party", "label": "客户", "desc": "下单并支付的客户"},
+    {"id": "Carrier", "parent": "Party", "label": "承运商", "desc": "负责发运的承运方"},
+
+    {"id": "OrderEvent", "parent": "Thing", "label": "订单事件", "desc": "订单履约过程中的事件",
+     "cover": ["OrderPlaced", "PaymentReceived", "PackageShipped", "PackageDelivered"]},
+    {"id": "OrderPlaced", "parent": "OrderEvent", "label": "下单事件", "desc": "客户提交订单"},
+    {"id": "PaymentReceived", "parent": "OrderEvent", "label": "收款事件", "desc": "订单收到支付"},
+    {"id": "PackageShipped", "parent": "OrderEvent", "label": "发货事件", "desc": "商品交付发运"},
+    {"id": "PackageDelivered", "parent": "OrderEvent", "label": "签收事件", "desc": "客户签收商品"},
+
+    {"id": "OrderProcess", "parent": "Thing", "label": "订单履约流程", "desc": "围绕订单的事件处理过程",
+     "restrictions": [
+       {"type": "some", "prop": "hasOrder", "fill": "Order"},
+       {"type": "only", "prop": "hasOrder", "fill": "Order"},
+       {"type": "some", "prop": "hasEvent", "fill": "OrderEvent"},
+       {"type": "min", "prop": "hasEvent", "fill": "OrderEvent", "n": 2},
+       {"type": "only", "prop": "hasEvent", "fill": "OrderEvent"},
+       {"type": "some", "prop": "hasParticipant", "fill": "Party"},
+       {"type": "only", "prop": "hasParticipant", "fill": "Party"}
+     ]},
+
+    {"id": "OrderState", "parent": "Thing", "label": "订单状态记录", "desc": "订单在某一时刻的状态快照"},
+    {"id": "OrderStatus", "parent": "Thing", "label": "订单状态", "desc": "订单所处的状态"},
+    {"id": "PendingStatus", "parent": "OrderStatus", "label": "待处理状态", "desc": "等待处理"},
+    {"id": "PaidStatus", "parent": "OrderStatus", "label": "已支付状态", "desc": "支付已完成"},
+    {"id": "FulfilledStatus", "parent": "OrderStatus", "label": "已完成状态", "desc": "履约已完成"}
+  ],
+  "object_properties": [
+    {"id": "hasOrder", "domain": "OrderProcess", "range": "Order", "label": "处理订单"},
+    {"id": "hasEvent", "domain": "OrderProcess", "range": "OrderEvent", "label": "包含事件"},
+    {"id": "hasParticipant", "domain": "OrderProcess", "range": "Party", "label": "参与者", "inverse": "isParticipantIn"},
+    {"id": "isParticipantIn", "domain": "Party", "range": "OrderProcess", "label": "参与于", "inverse": "hasParticipant"},
+
+    {"id": "hasLine", "domain": "Order", "range": "OrderLine", "label": "包含订单行", "inverse": "lineOf"},
+    {"id": "lineOf", "domain": "OrderLine", "range": "Order", "label": "属于订单", "inverse": "hasLine"},
+    {"id": "hasProduct", "domain": "OrderLine", "range": "Product", "label": "订购商品"},
+    {"id": "placedBy", "domain": "Order", "range": "Customer", "label": "下单客户"},
+
+    {"id": "hasPayment", "domain": "Order", "range": "Payment", "label": "关联支付",
+     "inverse": "paymentOf", "inverseFunctional": true},
+    {"id": "paymentOf", "domain": "Payment", "range": "Order", "label": "支付对应订单", "inverse": "hasPayment"},
+    {"id": "hasShipment", "domain": "Order", "range": "Shipment", "label": "关联运单", "inverse": "shipmentOf"},
+    {"id": "shipmentOf", "domain": "Shipment", "range": "Order", "label": "运单对应订单", "inverse": "hasShipment"},
+    {"id": "hasCarrier", "domain": "Shipment", "range": "Carrier", "label": "承运方", "functional": true},
+    {"id": "shippedBy", "domain": "Order", "range": "Carrier", "label": "发货承运商"},
+
+    {"id": "hasStatus", "domain": "Order", "range": "OrderStatus", "label": "具有状态", "inverse": "statusOf"},
+    {"id": "statusOf", "domain": "OrderStatus", "range": "Order", "label": "状态所属订单", "inverse": "hasStatus"},
+    {"id": "hasState", "domain": "Order", "range": "OrderState", "label": "状态记录", "inverse": "isStateOf"},
+    {"id": "isStateOf", "domain": "OrderState", "range": "Order", "label": "状态记录所属订单", "inverse": "hasState"},
+    {"id": "stateStatus", "domain": "OrderState", "range": "OrderStatus", "label": "记录状态值"},
+    {"id": "atTime", "domain": "OrderState", "range": "TimePoint", "label": "记录时刻"},
+
+    {"id": "hasTime", "domain": "OrderEvent", "range": "Temporal", "label": "发生时间"},
+    {"id": "performedBy", "domain": "OrderEvent", "range": "Party", "label": "执行方"},
+
+    {"id": "precedes", "domain": "OrderEvent", "range": "OrderEvent", "label": "先于",
+     "transitive": true, "inverse": "follows",
+     "desc": "传递角色（非简单），按 OWL 2 DL 不声明 asymmetric/irreflexive；反对称/反自反性声明在简单子属性 immediatelyBefore 上"},
+    {"id": "follows", "domain": "OrderEvent", "range": "OrderEvent", "label": "后于", "inverse": "precedes"},
+    {"id": "immediatelyBefore", "domain": "OrderEvent", "range": "OrderEvent", "label": "紧邻先于",
+     "subPropertyOf": ["precedes"], "asymmetric": true, "irreflexive": true},
+    {"id": "concurrentWith", "domain": "OrderEvent", "range": "OrderEvent", "label": "并发于",
+     "symmetric": true},
+
+    {"id": "intervalBefore", "domain": "Interval", "range": "Interval", "label": "区间先于",
+     "transitive": true, "inverse": "intervalAfter",
+     "chains": [["intervalMeets", "intervalMeets"]],
+     "desc": "传递+链复合角色（非简单），按 OWL 2 DL 不声明 asymmetric/irreflexive；直接相邻层的反自反性由简单角色 intervalMeets 承担"},
+    {"id": "intervalAfter", "domain": "Interval", "range": "Interval", "label": "区间后于",
+     "inverse": "intervalBefore"},
+    {"id": "intervalMeets", "domain": "Interval", "range": "Interval", "label": "区间相接",
+     "inverse": "intervalMetBy", "asymmetric": true, "irreflexive": true},
+    {"id": "intervalMetBy", "domain": "Interval", "range": "Interval", "label": "区间被相接",
+     "inverse": "intervalMeets"},
+    {"id": "intervalOverlaps", "domain": "Interval", "range": "Interval", "label": "区间重叠",
+     "inverse": "intervalOverlappedBy"},
+    {"id": "intervalOverlappedBy", "domain": "Interval", "range": "Interval", "label": "区间被重叠",
+     "inverse": "intervalOverlaps"},
+    {"id": "intervalStarts", "domain": "Interval", "range": "Interval", "label": "区间同起",
+     "inverse": "intervalStartedBy"},
+    {"id": "intervalStartedBy", "domain": "Interval", "range": "Interval", "label": "区间被同起",
+     "inverse": "intervalStarts"},
+    {"id": "intervalFinishes", "domain": "Interval", "range": "Interval", "label": "区间同止",
+     "inverse": "intervalFinishedBy"},
+    {"id": "intervalFinishedBy", "domain": "Interval", "range": "Interval", "label": "区间被同止",
+     "inverse": "intervalFinishes"},
+    {"id": "intervalDuring", "domain": "Interval", "range": "Interval", "label": "区间位于内",
+     "inverse": "intervalContains"},
+    {"id": "intervalContains", "domain": "Interval", "range": "Interval", "label": "区间包含",
+     "inverse": "intervalDuring"},
+    {"id": "intervalEquals", "domain": "Interval", "range": "Interval", "label": "区间同时",
+     "symmetric": true}
+  ],
+  "data_properties": [
+    {"id": "orderCode", "domain": "Order", "datatype": "xsd:string", "label": "订单编号", "functional": true},
+    {"id": "trackingCode", "domain": "Shipment", "datatype": "xsd:string", "label": "运单编号", "functional": true},
+    {"id": "sku", "domain": "Product", "datatype": "xsd:string", "label": "商品编码"},
+    {"id": "amount", "domain": "Payment", "datatype": "xsd:decimal", "label": "支付金额"},
+    {"id": "eventCode", "domain": "OrderEvent", "datatype": "xsd:string", "label": "事件编码", "functional": true}
+  ],
+  "disjoint": [
+    ["OrderEvent", "Entity"],
+    ["OrderProcess", "OrderEvent"],
+    ["OrderPlaced", "PaymentReceived"],
+    ["PackageShipped", "PackageDelivered"],
+    ["PendingStatus", "PaidStatus"],
+    ["PaidStatus", "FulfilledStatus"],
+    ["PendingStatus", "FulfilledStatus"],
+    ["TimePoint", "Interval"]
+  ],
+  "exclusive_property_groups": [
+    {"id": "allen13", "note": "Allen 区间代数的 13 个基本关系在同一对区间上互斥（只能命中一个）",
+     "members": ["intervalBefore", "intervalAfter", "intervalMeets", "intervalMetBy",
+                 "intervalOverlaps", "intervalOverlappedBy", "intervalStarts",
+                 "intervalStartedBy", "intervalFinishes", "intervalFinishedBy",
+                 "intervalDuring", "intervalContains", "intervalEquals"]}
+  ],
+  "rules": [
+    {"id": "r1", "note": "订单既有支付又有运单 → 判定为已完成订单（两原子关系体，DL-safe）",
+     "body": [{"p": "hasPayment", "s": "?x", "o": "?p"}, {"p": "hasShipment", "s": "?x", "o": "?s"}],
+     "head": {"c": "FulfilledOrder", "x": "?x"}},
+    {"id": "r2", "note": "规则链：订单关联运单且运单指定承运方 → 导出订单的发货承运商",
+     "body": [{"p": "hasShipment", "s": "?o", "o": "?s"}, {"p": "hasCarrier", "s": "?s", "o": "?c"}],
+     "head": {"p": "shippedBy", "s": "?o", "o": "?c"}}
+  ],
+  "uniqueness_constraints": [
+    {"id": "U1", "label": "同一订单在同一时刻只能记录一种状态（状态记录冲突）",
+     "subject_class": "Order", "link": "hasState", "key": "atTime", "value": "stateStatus"}
+  ],
+  "instances": [
+    {"id": "order1001", "class": ["Order", "Trackable"], "label": "订单1001", "data": {"orderCode": "SO1001"}},
+    {"id": "line1", "class": "OrderLine", "label": "订单行1"},
+    {"id": "productA", "class": "Product", "label": "商品A", "data": {"sku": "SKUA"}},
+    {"id": "customerZhang", "class": "Customer", "label": "客户张三"},
+    {"id": "carrierSF", "class": "Carrier", "label": "承运商顺风"},
+    {"id": "pay1001", "class": "Payment", "label": "支付1001", "data": {"amount": 199.0}},
+    {"id": "shipment1001", "class": "ExpressShipment", "label": "加急运单1001", "data": {"trackingCode": "SF8899"}},
+    {"id": "placed1", "class": "OrderPlaced", "label": "下单事件1", "data": {"eventCode": "E001"}},
+    {"id": "paid1", "class": "PaymentReceived", "label": "收款事件1", "data": {"eventCode": "E002"}},
+    {"id": "shipped1", "class": "PackageShipped", "label": "发货事件1", "data": {"eventCode": "E003"}},
+    {"id": "proc1001", "class": "OrderProcess", "label": "订单1001履约流程"},
+    {"id": "statusPending", "class": "PendingStatus", "label": "待处理状态"},
+    {"id": "statusPaid", "class": "PaidStatus", "label": "已支付状态"},
+    {"id": "statusFulfilled", "class": "FulfilledStatus", "label": "已完成状态"},
+    {"id": "state1", "class": "OrderState", "label": "订单1001在T1的状态"},
+    {"id": "state2", "class": "OrderState", "label": "订单1001在T2的状态"},
+    {"id": "tp1", "class": "TimePoint", "label": "T1 时刻"},
+    {"id": "tp2", "class": "TimePoint", "label": "T2 时刻"},
+    {"id": "I1", "class": "Interval", "label": "区间1"},
+    {"id": "I2", "class": "Interval", "label": "区间2"},
+    {"id": "I3", "class": "Interval", "label": "区间3"}
+  ],
+  "relations": [
+    ["hasLine", "order1001", "line1"],
+    ["placedBy", "order1001", "customerZhang"],
+    ["hasPayment", "order1001", "pay1001"],
+    ["hasShipment", "order1001", "shipment1001"],
+    ["hasStatus", "order1001", "statusFulfilled"],
+    ["hasState", "order1001", "state1"],
+    ["hasState", "order1001", "state2"],
+    ["hasProduct", "line1", "productA"],
+    ["hasCarrier", "shipment1001", "carrierSF"],
+
+    ["stateStatus", "state1", "statusPending"],
+    ["stateStatus", "state2", "statusPaid"],
+    ["atTime", "state1", "tp1"],
+    ["atTime", "state2", "tp2"],
+
+    ["hasOrder", "proc1001", "order1001"],
+    ["hasEvent", "proc1001", "placed1"],
+    ["hasEvent", "proc1001", "paid1"],
+    ["hasEvent", "proc1001", "shipped1"],
+    ["hasParticipant", "proc1001", "customerZhang"],
+    ["hasParticipant", "proc1001", "carrierSF"],
+
+    ["performedBy", "placed1", "customerZhang"],
+    ["performedBy", "paid1", "customerZhang"],
+    ["performedBy", "shipped1", "carrierSF"],
+    ["hasTime", "placed1", "tp1"],
+    ["hasTime", "paid1", "tp2"],
+    ["hasTime", "shipped1", "I2"],
+
+    ["precedes", "placed1", "paid1"],
+    ["precedes", "paid1", "shipped1"],
+    ["immediatelyBefore", "placed1", "paid1"],
+
+    ["intervalMeets", "I1", "I2"],
+    ["intervalMeets", "I2", "I3"]
+  ],
+  "competency_questions": [
+    {"id": "CQ1", "zh": "哪些个体是订单事件？",
+     "meaning": "检验点：并覆盖分支的类层次归纳",
+     "sparql": "SELECT ?x WHERE { ?x a :OrderEvent }",
+     "expect": ["placed1", "paid1", "shipped1"], "inference": true},
+    {"id": "CQ2", "zh": "哪些个体是运单？",
+     "meaning": "检验点：多父类 Shipment ⊑ Entity ⊓ Trackable 与子类归纳",
+     "sparql": "SELECT ?x WHERE { ?x a :Shipment }",
+     "expect": ["shipment1001"], "inference": true},
+    {"id": "CQ3", "zh": "哪些事件先于发货事件1（直接或间接）？",
+     "meaning": "检验点：precedes 传递性 + immediatelyBefore ⊑ precedes 子属性",
+     "sparql": "SELECT ?x WHERE { ?x :precedes :shipped1 }",
+     "expect": ["placed1", "paid1"], "inference": true},
+    {"id": "CQ4", "zh": "哪个事件紧邻先于收款事件1？",
+     "meaning": "检验点：inference=false，immediatelyBefore 非传递，不能靠闭包外推",
+     "sparql": "SELECT ?x WHERE { ?x :immediatelyBefore :paid1 }",
+     "expect": ["placed1"], "inference": false},
+    {"id": "CQ5", "zh": "哪些订单是已完成订单？",
+     "meaning": "检验点：规则 r1（hasPayment ∧ hasShipment → FulfilledOrder）正向物化",
+     "sparql": "SELECT ?x WHERE { ?x a :FulfilledOrder }",
+     "expect": ["order1001"], "inference": true},
+    {"id": "CQ6", "zh": "订单1001 由哪个承运商负责发货？",
+     "meaning": "检验点：规则 r2 多原子联结（hasShipment + hasCarrier → shippedBy）",
+     "sparql": "SELECT ?x WHERE { :order1001 :shippedBy ?x }",
+     "expect": ["carrierSF"], "inference": true},
+    {"id": "CQ7", "zh": "哪些时段先于区间3？",
+     "meaning": "检验点：Allen 属性链 intervalMeets ∘ intervalMeets ⊑ intervalBefore",
+     "sparql": "SELECT ?x WHERE { ?x :intervalBefore :I3 }",
+     "expect": ["I1"], "inference": true},
+    {"id": "CQ8", "zh": "状态记录 state1 属于哪个订单？",
+     "meaning": "检验点：hasState 与其逆属性 isStateOf",
+     "sparql": "SELECT ?x WHERE { :state1 :isStateOf ?x }",
+     "expect": ["order1001"], "inference": true},
+    {"id": "CQ9", "zh": "哪些个体既是订单又是可追踪对象？",
+     "meaning": "检验点：多类型个体断言（class 为数组）",
+     "sparql": "SELECT ?x WHERE { ?x a :Order . ?x a :Trackable }",
+     "expect": ["order1001"], "inference": true},
+    {"id": "CQ10", "zh": "订单编号为 SO1001 的订单是哪个？",
+     "meaning": "检验点：数据属性字面量查询",
+     "sparql": "SELECT ?x WHERE { ?x :orderCode SO1001 }",
+     "expect": ["order1001"], "inference": true},
+    {"id": "CQ11", "zh": "支付1001 对应的订单是哪个？",
+     "meaning": "检验点：hasPayment 与其逆属性 paymentOf",
+     "sparql": "SELECT ?x WHERE { :pay1001 :paymentOf ?x }",
+     "expect": ["order1001"], "inference": true},
+    {"id": "CQ12", "zh": "订单1001 在时刻 T1 的状态记录是哪一条？",
+     "meaning": "检验点：多模式变量联接 + 唯一性约束键 atTime",
+     "sparql": "SELECT ?x WHERE { :order1001 :hasState ?x . ?x :atTime :tp1 }",
+     "expect": ["state1"], "inference": true}
+  ],
+  "demo_injection": {
+    "instance": "order1001",
+    "wrong_class": "OrderEvent",
+    "wrong_label": "订单事件（错误）",
+    "correct_class": "Order",
+    "reason": "依据业务规范，order1001 是订单实体而非事件，应为 Order 而非 OrderEvent"
+  },
+  "display": {
+    "timeline": [
+      {
+        "name": "阶段1 语料锚定与术语规范",
+        "time": "T0 ~ T1",
+        "fields": {
+          "green": {"label": "语料锚定", "text": "从业务规范提取类、属性、不交公理与规则"},
+          "blue": {"label": "术语规范", "text": "统一中文术语，标注同名异义与简单角色边界"},
+          "amber": {"label": "关注点", "text": "OWA 与 UNA 的取舍、规则方向 r1/r2"},
+          "purple": {"label": "产出", "text": "data.json 数据包"}
+        }
+      },
+      {
+        "name": "阶段2 形式化验收",
+        "time": "T1 ~ T2",
+        "fields": {
+          "green": {"label": "操作化", "text": "推理闭包 + 规则物化 + 一致性检查"},
+          "blue": {"label": "验收", "text": "CQ 全过 + 导出 OWL Turtle 与报告"},
+          "amber": {"label": "关注点", "text": "硬冲突 vs 开世界提示的分层判定"},
+          "purple": {"label": "产出", "text": "ontology.ttl / report.html"}
+        }
+      }
+    ]
+  }
+}
